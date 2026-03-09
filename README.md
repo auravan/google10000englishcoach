@@ -30,7 +30,7 @@
     
 
 ## 📸 功能截图
-![我的截图](image.png)
+<img src="image.png" alt="界面截图" width="100%">
 
 ### 1\. 主界面与语法操纵
 
