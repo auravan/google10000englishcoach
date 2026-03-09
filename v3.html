@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Word Lab - 记忆增强版</title>
+    <style>
+        :root { --primary: #3498db; --dark: #2c3e50; --bg: #f5f7f9; --border: #e1e8ed; }
+        body { font-family: -apple-system, system-ui, sans-serif; margin: 0; display: flex; height: 100vh; overflow: hidden; background: var(--bg); }
+        
+        /* 侧边栏布局 */
+        #sidebar { width: 220px; display: flex; flex-direction: column; background: white; border-right: 1px solid var(--border); }
+        
+        /* 顶部 Logo & 单词输入 */
+        .sidebar-header { padding: 15px; background: var(--dark); color: white; }
+        #add-word-area { padding: 10px; border-bottom: 1px solid var(--border); display: flex; gap: 5px; background: #fff; }
+        #add-word-area input { flex: 1; padding: 6px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px; }
+        #add-word-area button { padding: 5px 10px; background: var(--primary); color: white; border: none; border-radius: 4px; cursor: pointer; }
+
+        /* 单词列表 */
+        #word-list { flex: 1; overflow-y: auto; }
+        .word-row { padding: 12px 20px; cursor: pointer; border-bottom: 1px solid #f9f9f9; font-size: 15px; color: #333; }
+        .word-row:hover { background: #f0f7ff; color: var(--primary); }
+        .word-row.active { background: var(--primary); color: white; font-weight: bold; }
+
+        /* 底部设置区（API 记忆） */
+        .sidebar-footer { padding: 15px; border-top: 1px solid var(--border); background: #fcfcfc; font-size: 12px; }
+        .sidebar-footer input { width: 100%; margin-top: 5px; padding: 5px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; margin-bottom: 8px; }
+
+        /* 主内容区 */
+        #main { flex: 1; padding: 30px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+        .res-card { width: 100%; max-width: 650px; background: white; border-radius: 12px; padding: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        #target-word { font-size: 42px; margin: 0 0 10px 0; color: var(--dark); border-bottom: 2px solid #eee; padding-bottom: 5px; }
+        
+        .box-s { font-size: 24px; font-weight: 600; color: #1a1a1a; margin-bottom: 10px; line-height: 1.3; }
+        .box-t { font-size: 18px; color: #666; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px dashed #eee; }
+        .box-c { background: #fff9f0; padding: 15px; border-radius: 8px; border-left: 4px solid #f39c12; margin-bottom: 15px; }
+        .box-c h4 { margin: 0 0 8px 0; color: #d35400; font-size: 14px; text-transform: uppercase; }
+        .box-a { font-size: 14px; color: #444; line-height: 1.6; }
+
+        /* 右侧历史 */
+        #history-panel { width: 250px; background: white; border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+        .h-header { padding: 15px; font-weight: bold; background: #f8f9fa; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .h-list { flex: 1; overflow-y: auto; padding: 10px; }
+        .h-item { padding: 10px; border-bottom: 1px solid #f5f5f5; cursor: pointer; font-size: 13px; color: #7f8c8d; }
+        .h-item:hover { color: var(--primary); background: #fafafa; }
+
+        .controls { margin-top: 25px; display: flex; gap: 8px; }
+        .btn { padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd; cursor: pointer; background: white; font-size: 12px; }
+        .btn.active { background: #e67e22; color: white; border-color: #d35400; }
+        .btn-gen { background: #27ae60; color: white; border: none; font-size: 18px; padding: 12px 50px; border-radius: 30px; box-shadow: 0 4px 15px rgba(39,174,96,0.2); transition: 0.2s; cursor: pointer; }
+        .btn-gen:hover { background: #2ecc71; transform: translateY(-1px); }
+        .diff-tag { font-size: 12px; color: #999; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <div class="sidebar-header"><strong>WORD LAB PRO</strong></div>
+    <div id="add-word-area">
+        <input type="text" id="new-word-input" placeholder="添加新单词...">
+        <button onclick="addNewWord()">+</button>
+    </div>
+    <div id="word-list"></div>
+    
+    <div class="sidebar-footer">
+        <div>API Settings (Auto-saved)</div>
+        <input type="password" id="api-key" placeholder="DeepSeek API Key" oninput="saveSettings()">
+        <input type="text" id="api-url" placeholder="API URL" oninput="saveSettings()">
+    </div>
+</div>
+
+<div id="main">
+    <div class="diff-tag" id="diff-info">当前难度系数: 0</div>
+    <div class="res-card">
+        <h1 id="target-word">Ready</h1>
+        <div id="res-box">选择左侧单词或添加新词。</div>
+    </div>
+    
+    <div class="controls" id="grammar-btns"></div>
+    
+    <div class="controls">
+        <button class="btn" onclick="updateDiff(-1)">太难了 (-)</button>
+        <button class="btn-gen" onclick="generate()">生成案例</button>
+        <button class="btn" onclick="updateDiff(1)">太简单 (+)</button>
+    </div>
+</div>
+
+<div id="history-panel">
+    <div class="h-header">历史轨迹 <span id="history-count" style="font-size: 10px; font-weight: normal; color: #999;"></span></div>
+    <div class="h-list" id="h-list"></div>
+</div>
+
+<script>
+    // 初始词库
+    const rawWords = `subtle\ncoordinated\ncope\ncontroversy\nsympathy\nchoir`; 
+
+    let currentWord = '';
+    let diffScore = 0;
+    let selectedGrammars = new Set();
+    const grammars = ["倒装句", "虚拟语气", "分词短语", "强调句", "Coach模式"];
+
+    // --- 1. 设置记忆逻辑 ---
+    function saveSettings() {
+        const settings = {
+            key: document.getElementById('api-key').value,
+            url: document.getElementById('api-url').value
+        };
+        localStorage.setItem('word_lab_settings', JSON.stringify(settings));
+    }
+
+    function loadSettings() {
+        const saved = localStorage.getItem('word_lab_settings');
+        if (saved) {
+            const { key, url } = JSON.parse(saved);
+            document.getElementById('api-key').value = key || '';
+            document.getElementById('api-url').value = url || 'https://api.deepseek.com/chat/completions';
+        } else {
+            document.getElementById('api-url').value = 'https://api.deepseek.com/chat/completions';
+        }
+    }
+
+    // --- 2. 单词与历史管理 ---
+    const Storage = {
+        saveResult: (word, rawText) => {
+            const db = JSON.parse(localStorage.getItem('word_lab_v3') || '{}');
+            if(!db[word]) db[word] = [];
+            db[word].unshift({ text: rawText, time: Date.now() });
+            localStorage.setItem('word_lab_v3', JSON.stringify(db));
+        },
+        getResults: (word) => JSON.parse(localStorage.getItem('word_lab_v3') || '{}')[word] || [],
+        saveCustomWords: (list) => localStorage.setItem('word_lab_custom_list', JSON.stringify(list)),
+        getCustomWords: () => JSON.parse(localStorage.getItem('word_lab_custom_list') || '[]')
+    };
+
+    // 初始化语法按钮
+    const btnBox = document.getElementById('grammar-btns');
+    grammars.forEach(g => {
+        const b = document.createElement('button');
+        b.className = 'btn';
+        b.innerText = g;
+        b.onclick = () => {
+            selectedGrammars.has(g) ? selectedGrammars.delete(g) : selectedGrammars.add(g);
+            b.classList.toggle('active');
+        };
+        btnBox.appendChild(b);
+    });
+
+    function updateDiff(v) {
+        diffScore += v;
+        document.getElementById('diff-info').innerText = `当前难度系数: ${diffScore}`;
+    }
+
+    function renderContent(rawText) {
+        const resBox = document.getElementById('res-box');
+        const s = rawText.match(/\[S\](.*?)(\[|$)/s)?.[1]?.trim() || "内容加载失败";
+        const t = rawText.match(/\[T\](.*?)(\[|$)/s)?.[1]?.trim() || "";
+        const c = rawText.match(/\[C\](.*?)(\[|$)/s)?.[1]?.trim() || "暂无短语搭配";
+        const a = rawText.match(/\[A\](.*?)(\[|$)/s)?.[1]?.trim() || "暂无详细解析";
+
+        resBox.innerHTML = `
+            <div class="box-s">${s}</div>
+            <div class="box-t">${t}</div>
+            <div class="box-c"><h4>Collocations & Phrases</h4>${c.replace(/\n/g, '<br>')}</div>
+            <div class="box-a">${a.replace(/\n/g, '<br>')}</div>
+        `;
+    }
+
+    function refreshHistory() {
+        const list = document.getElementById('h-list');
+        const countSpan = document.getElementById('history-count');
+        list.innerHTML = '';
+        const results = Storage.getResults(currentWord);
+        countSpan.innerText = results.length > 0 ? `${results.length} 条记录` : '';
+        
+        results.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'h-item';
+            div.innerText = item.text.match(/\[S\](.*)/)?.[1]?.substring(0, 30) + "...";
+            div.onclick = () => renderContent(item.text);
+            list.appendChild(div);
+        });
+    }
+
+    function renderWordList() {
+        const listDiv = document.getElementById('word-list');
+        listDiv.innerHTML = '';
+        const customWords = Storage.getCustomWords();
+        const allWords = [...new Set([...rawWords.split('\n').map(w=>w.trim()).filter(w=>w), ...customWords])];
+
+        allWords.forEach(word => {
+            const div = document.createElement('div');
+            div.className = `word-row ${word === currentWord ? 'active' : ''}`;
+            div.innerText = word;
+            div.onclick = () => {
+                document.querySelectorAll('.word-row').forEach(r=>r.classList.remove('active'));
+                div.classList.add('active');
+                currentWord = word;
+                document.getElementById('target-word').innerText = currentWord;
+                const h = Storage.getResults(currentWord);
+                if(h.length > 0) renderContent(h[0].text);
+                else document.getElementById('res-box').innerText = '待生成...';
+                refreshHistory();
+            };
+            listDiv.appendChild(div);
+        });
+    }
+
+    function addNewWord() {
+        const input = document.getElementById('new-word-input');
+        const word = input.value.trim().toLowerCase();
+        if (!word) return;
+        const customWords = Storage.getCustomWords();
+        if (!customWords.includes(word)) {
+            customWords.push(word);
+            Storage.saveCustomWords(customWords);
+            renderWordList();
+        }
+        input.value = '';
+    }
+
+    document.getElementById('new-word-input').addEventListener('keypress', (e) => { if (e.key === 'Enter') addNewWord(); });
+
+    async function generate() {
+    const key = document.getElementById('api-key').value;
+    const url = document.getElementById('api-url').value;
+    if(!currentWord || !key) return alert('请先设置 API Key');
+
+    // 1. 立即渲染出最终的样式结构（此时内容为空）
+    const resBox = document.getElementById('res-box');
+    resBox.innerHTML = `
+        <div class="box-s" id="stream-s"></div>
+        <div class="box-t" id="stream-t"></div>
+        <div class="box-c"><h4>Common Collocations</h4><div id="stream-c"></div></div>
+        <div class="box-a" id="stream-a"></div>
+    `;
+
+    const elS = document.getElementById('stream-s');
+    const elT = document.getElementById('stream-t');
+    const elC = document.getElementById('stream-c');
+    const elA = document.getElementById('stream-a');
+
+    let fullText = ""; 
+    const sysMsg = `你是一个英语专家。请严格按标签格式输出：[S]例句 [T]翻译 [C]搭配 [A]解析。`;
+
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                model: "deepseek-chat",
+                messages: [{role:"system", content: sysMsg}, {role:"user", content: `Word: ${currentWord}`} ],
+                temperature: 0.7,
+                stream: true 
+            })
+        });
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value, { stream: true });
+            const lines = chunk.split('\n');
+            for (const line of lines) {
+                if (line.startsWith('data: ') && line !== 'data: [DONE]') {
+                    try {
+                        const data = JSON.parse(line.substring(6));
+                        const content = data.choices[0].delta.content || "";
+                        fullText += content;
+                        
+                        // 2. 核心逻辑：利用 index 实时分流
+                        // 这样文字会直接跳进它该去的 div 里，且不会显示出 [S] 等标签
+                        const sMatch = fullText.match(/\[S\]([\s\S]*?)(?=\[|$)/);
+                        const tMatch = fullText.match(/\[T\]([\s\S]*?)(?=\[|$)/);
+                        const cMatch = fullText.match(/\[C\]([\s\S]*?)(?=\[|$)/);
+                        const aMatch = fullText.match(/\[A\]([\s\S]*?)(?=\[|$)/);
+
+                        if(sMatch) elS.innerText = sMatch[1].trim();
+                        if(tMatch) elT.innerText = tMatch[1].trim();
+                        if(cMatch) elC.innerHTML = cMatch[1].trim().replace(/\n/g, '<br>');
+                        if(aMatch) elA.innerHTML = aMatch[1].trim().replace(/\n/g, '<br>');
+                        
+                    } catch (e) {}
+                }
+            }
+        }
+
+        Storage.saveResult(currentWord, fullText);
+        refreshHistory();
+
+    } catch(e) {
+        console.error(e);
+    }
+}
+    // 初始化加载
+    loadSettings();
+    renderWordList();
+</script>
+</body>
+</html>
